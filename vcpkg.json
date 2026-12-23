@@ -1,0 +1,11 @@
+{
+    "name": "for-honor-power-attack",
+    "version-string": "2.1.1",
+    "dependencies": [
+        "spdlog",
+        "fmt",
+        "rapidcsv",
+        "directxtk",
+        "simpleini"
+    ]
+}
