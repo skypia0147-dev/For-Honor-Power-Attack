@@ -8,7 +8,7 @@
 |---|---|
 | `좌클릭` | 일반공격 (그대로) |
 | `우클릭` | **파워어택** |
-| `걷기` + `우클릭` | 방어 / 왼손 시전 |
+| `걷기` + `우클릭` | 방어 / 왼손 시전 (키 하나로도 가능, 설정 참고) |
 | `좌클릭` + `우클릭` | 스페셜 어택 (BFCO는 탭과 홀드가 다름) |
 | `질주` + `우클릭` | 질주 파워어택 (MCO: 무기는 기본적으로 바닐라처럼 특전 필요, 없으면 일반 파워어택) |
 | `점프` + `우클릭` | 점프 파워어택 (BFCO 전용) |
@@ -47,11 +47,21 @@ SE 1.5.x / AE 1.6.x 모두 동작합니다.
 | `bFirstPerson` | `true` | `false`: 1인칭에서는 우클릭이 바닐라 그대로 (방어 또는 왼손) |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + 우클릭이 방향 파워어택 |
 | `bSprintPowerAttackNeedsPerk` | `true` | `false`: 특전 없이도 질주 파워어택 (맨손과 BFCO는 항상 특전 불필요) |
+| `iBlockKey` | *(비어 있음)* | 혼자서 방어하는 키. 지정하면 우클릭은 항상 파워어택 |
 | `iBlockModifier` | *(비어 있음)* | `Run` 대신 원하는 키를 방어 조합키로 사용 |
 | `bDebugLog` | `false` | 진단용 |
 
-SKSE Menu Framework(선택)가 있으면 `bFirstPerson`과 `bSprintPowerAttackNeedsPerk`를 게임 안에서도 바꿀 수
+SKSE Menu Framework(선택)가 있으면 `bFirstPerson`, `bSprintPowerAttackNeedsPerk`, 방어키를 게임 안에서도 바꿀 수
 있습니다(For Honor Power Attack > Settings). 바로 적용되고 INI에 저장됩니다.
+
+### 방어키를 따로 쓰기
+
+`iBlockKey`에 키 코드를 넣거나(코드는 아래), SKSE Menu Framework 페이지의 Set key로
+지정합니다. 그 키 하나로 방어하고, 왼손에 마법이 있으면 시전합니다. 누른 채 `좌클릭`은
+배쉬, `우클릭`은 방어를 내리고 파워어택이며, 공격이 끝나면 방어로 돌아갑니다.
+
+그 키가 게임에서 원래 하던 동작은 나가지 않습니다. 방어키를 지정한 동안 조합키는 쓰지
+않습니다. 좌클릭과 우클릭은 방어키로 쓸 수 없습니다.
 
 ### 방어 조합키 바꾸기
 
@@ -91,11 +101,9 @@ SKSE Menu Framework(선택)가 있으면 `bFirstPerson`과 `bSprintPowerAttackNe
 - **BFCO MCM**: `우클릭 파워어택`을 꺼주세요. 같은 버튼, 같은 문제입니다. `점프 어택` 설정은 그대로 따릅니다.
 - 횃불 배쉬와 쌍수 왼손 공격은 의도적으로 사용하지 않습니다.
 
-### 걷기 + 우클릭 대신 전용 방어키를 쓰고 싶다면
+### Dual Wield Parrying SKSE
 
-**Dual Wield Parrying SKSE**를 같이 쓰면 됩니다. 자기 전용 키(기본 `V`, INI에서 변경)를
-쓰고 우클릭은 건드리지 않아서 이 모드와 충돌하지 않습니다. 조합키를 누르는 것보다
-키 하나로 방어하는 게 편하면 이쪽을 쓰세요.
+함께 쓸 수 있습니다. 다만 두 모드에 같은 방어키를 지정하지 마세요(그 모드의 기본값은 `V`).
 
 ## 라이선스와 소스
 

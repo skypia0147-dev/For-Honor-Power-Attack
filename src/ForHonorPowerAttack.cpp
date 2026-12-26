@@ -54,21 +54,49 @@ namespace FHPA
 		{
 			bool lmb{ false };
 			bool modifier{ false };
+			bool blockKey{ false };
 		};
 
+		// A key of the player's own may be bound to nothing, so it is matched by
+		// device and code. 256+ is the mouse, by the same numbering MCM Helper
+		// uses.
+		[[nodiscard]] RE::INPUT_DEVICE DeviceOf(std::uint32_t a_key)
+		{
+			return a_key >= 256 ? RE::INPUT_DEVICE::kMouse : RE::INPUT_DEVICE::kKeyboard;
+		}
+		[[nodiscard]] std::uint32_t CodeOf(std::uint32_t a_key)
+		{
+			return a_key >= 256 ? a_key - 256 : a_key;
+		}
+		[[nodiscard]] bool IsKey(const RE::ButtonEvent* a_btn, std::uint32_t a_key)
+		{
+			return a_key != kNoKey && a_btn->GetDevice() == DeviceOf(a_key) &&
+			       a_btn->GetIDCode() == CodeOf(a_key);
+		}
+
 		// The modifier is the Run control, or the player's own key when one is
-		// set. That key may be bound to nothing, so it is matched by device and
-		// code. 256+ is the mouse, by the same numbering MCM Helper uses.
+		// set. With a block key there is none: that key blocks by itself.
 		[[nodiscard]] bool IsModifier(const RE::ButtonEvent* a_btn)
 		{
-			const auto key = g_config.blockModifierKey;
-			if (key == kNoKey) {
-				return a_btn->QUserEvent() == kRun;
+			if (g_config.blockKey != kNoKey) {
+				return false;
 			}
-			return key >= 256 ? a_btn->GetDevice() == RE::INPUT_DEVICE::kMouse &&
-			                        a_btn->GetIDCode() == key - 256
-			                  : a_btn->GetDevice() == RE::INPUT_DEVICE::kKeyboard &&
-			                        a_btn->GetIDCode() == key;
+			const auto key = g_config.blockModifierKey;
+			return key == kNoKey ? a_btn->QUserEvent() == kRun : IsKey(a_btn, key);
+		}
+
+		// Are the gameplay bindings the ones in force? Only there does RMB have
+		// its name either: in any other context (dialogue, a menu that does not
+		// pause) a key means what that context says.
+		[[nodiscard]] bool InGameplayContext()
+		{
+			const auto* map = RE::ControlMap::GetSingleton();
+			if (!map) {
+				return false;
+			}
+			const auto& contexts = map->GetRuntimeData().contextPriorityStack;
+			return !contexts.empty() &&
+			       contexts.back() == RE::UserEvents::INPUT_CONTEXT_ID::kGameplay;
 		}
 
 		// The whole batch is read before any of it is acted on: when two buttons
@@ -85,6 +113,7 @@ namespace FHPA
 				}
 				held.lmb = held.lmb || btn->QUserEvent() == kRightAttack;
 				held.modifier = held.modifier || IsModifier(btn);
+				held.blockKey = held.blockKey || IsKey(btn, g_config.blockKey);
 			}
 			return held;
 		}
@@ -165,6 +194,13 @@ namespace FHPA
 					RE::AttackData::AttackFlag::kPowerAttack)) {
 				high->attackData = RE::NiPointer<RE::BGSAttackData>(data);
 			}
+		}
+
+		[[nodiscard]] bool HasAttackData(RE::Actor* a_actor)
+		{
+			const auto* proc = a_actor->GetActorRuntimeData().currentProcess;
+			const auto* high = proc ? proc->high : nullptr;
+			return high && high->attackData;
 		}
 
 		Framework g_framework = Framework::kMCO;
@@ -459,32 +495,36 @@ namespace FHPA
 		for (const auto& sw : { kFirstPerson, kSprintNeedsPerk }) {
 			cfg.*sw.value = ini.GetBoolValue(sw.section, sw.key, cfg.*sw.value);
 		}
-		// Empty (or absent) means "follow the Run control", which is what the
-		// mod has always done -- so an untouched INI changes nothing. -1 is the
-		// sentinel for that because 0 is a real scancode.
-		const long mod = ini.GetLongValue("Controls", "iBlockModifier", -1);
-		if (mod >= 0 && mod <= 265) {
-			cfg.blockModifierKey = static_cast<std::uint32_t>(mod);
-		} else if (mod != -1) {
-			// Out of range: say so and fall back, rather than silently binding
-			// the modifier to a key that cannot exist.
-			SKSE::log::warn(
-				"iBlockModifier={} is out of range (0-255 keyboard, 256-265 "
-				"mouse); falling back to the Run control",
-				mod);
+		// Empty (or absent) means "no key of my own", which is what the mod has
+		// always done -- so an untouched INI changes nothing. -1 is the sentinel
+		// for that because 0 is a real scancode.
+		const auto readKey = [&](const char* a_name) {
+			const long key = ini.GetLongValue("Controls", a_name, -1);
+			if (key >= 0 && key <= 265) {
+				return static_cast<std::uint32_t>(key);
+			}
+			if (key != -1) {
+				// Out of range: say so and leave it out, rather than silently
+				// binding a key that cannot exist.
+				SKSE::log::warn("{}={} is out of range (0-255 keyboard, 256-265 mouse): ignored",
+					a_name, key);
+			}
+			return kNoKey;
+		};
+		cfg.blockModifierKey = readKey("iBlockModifier");
+		cfg.blockKey = readKey("iBlockKey");
+		if (!CanBeBlockKey(cfg.blockKey)) {
+			SKSE::log::warn("iBlockKey={} is an attack button: ignored", cfg.blockKey);
+			cfg.blockKey = kNoKey;
 		}
 		cfg.debugLog = ini.GetBoolValue("General", "bDebugLog", cfg.debugLog);
 		return cfg;
 	}
 
-	bool Get(const Switch& a_switch) { return g_config.*a_switch.value; }
-
-	void Set(const Switch& a_switch, bool a_on)
+	// Only this key is written. The file's comments and its other lines stay as
+	// the player left them.
+	static void Save(const char* a_section, const char* a_key, const std::string& a_value)
 	{
-		g_config.*a_switch.value = a_on;
-
-		// Only this key is written. The file's comments and its other lines stay
-		// as the player left them.
 		CSimpleIniA ini;
 		ini.SetUnicode();
 		std::error_code error;
@@ -492,7 +532,7 @@ namespace FHPA
 			SKSE::log::error("ForHonorPowerAttack.ini could not be read: not saved");
 			return;
 		}
-		ini.SetValue(a_switch.section, a_switch.key, a_on ? "true" : "false");
+		ini.SetValue(a_section, a_key, a_value.c_str());
 		std::string text;
 		if (ini.Save(text) < 0) {
 			SKSE::log::error("ForHonorPowerAttack.ini could not be written: not saved");
@@ -502,14 +542,58 @@ namespace FHPA
 		file << text;
 		file.close();
 		if (file) {
-			SKSE::log::info("{}={} saved to ForHonorPowerAttack.ini", a_switch.key, a_on);
+			SKSE::log::info("{}={} saved to ForHonorPowerAttack.ini", a_key, a_value);
 		} else {
 			SKSE::log::error("ForHonorPowerAttack.ini could not be written");
 		}
 	}
 
+	bool Get(const Switch& a_switch) { return g_config.*a_switch.value; }
+
+	void Set(const Switch& a_switch, bool a_on)
+	{
+		g_config.*a_switch.value = a_on;
+		Save(a_switch.section, a_switch.key, a_on ? "true" : "false");
+	}
+
+	std::uint32_t BlockKey() { return g_config.blockKey; }
+
+	void SetBlockKey(std::uint32_t a_key)
+	{
+		if (!CanBeBlockKey(a_key)) {
+			return;
+		}
+		g_config.blockKey = a_key;
+		Save("Controls", "iBlockKey", a_key == kNoKey ? "" : std::to_string(a_key));
+	}
+
+	std::string_view BoundControl(std::uint32_t a_key)
+	{
+		const auto* map = RE::ControlMap::GetSingleton();
+		return map && a_key != kNoKey ? map->GetUserEventName(CodeOf(a_key), DeviceOf(a_key))
+		                              : std::string_view{};
+	}
+
+	bool CanBeBlockKey(std::uint32_t a_key)
+	{
+		const auto bound = BoundControl(a_key);
+		return bound != kRightAttack.c_str() && bound != kLeftAttack.c_str();
+	}
+
+	std::string KeyName(std::uint32_t a_key)
+	{
+		RE::BSFixedString name;
+		const auto*       devices = RE::BSInputDeviceManager::GetSingleton();
+		if (devices && devices->GetButtonNameFromID(DeviceOf(a_key),
+						   static_cast<std::int32_t>(CodeOf(a_key)), name) &&
+			!name.empty()) {
+			return name.c_str();
+		}
+		return "key " + std::to_string(a_key);
+	}
+
 	// --------------------------------------------------------------- actions --
-	void FirePowerAttack(RE::Actor* a_player)
+	bool FirePowerAttack(RE::Actor* a_player)
 	{
 		// Just ask the behaviour for a power attack and let it work out the
 		// rest.
@@ -539,7 +623,7 @@ namespace FHPA
 		// still swallowed by the caller, so nothing happens -- the player can
 		// still light-attack with LMB.
 		if (!CanPowerAttack(a_player)) {
-			return;
+			return false;
 		}
 
 		// Airborne first, then sprinting: both are commitments that outrank any
@@ -577,7 +661,7 @@ namespace FHPA
 			// straight, past the input handling where BFCO enforces this.
 			if (g_framework == Framework::kBFCO && !g_bfcoJumpAttack) {
 				SKSE::log::debug("power attack -> none (BFCO jump attack is off)");
-				return;
+				return false;
 			}
 
 			// BFCO cuts the jump short to attack out of it, and the attack event
@@ -670,6 +754,7 @@ namespace FHPA
 			SKSE::log::debug("  rejected, but busy (attackState={}) -- dropped",
 				static_cast<int>(a_player->AsActorState()->GetAttackState()));
 		}
+		return ok;
 	}
 
 	bool ForceSpecialAttack(RE::Actor* a_player, Stance a_stance, bool a_power)
@@ -764,6 +849,10 @@ namespace FHPA
 		_rmbPassedThrough = false;
 		_specialArmed = false;
 		_specialHeld = 0.0F;
+		_blockKey = BlockKeyState::kThrough;
+		_powerWaits = false;
+		_attackSeen = false;
+		_waited = 0.0F;
 		// Nothing to release: we no longer inject button presses at all, so no
 		// synthetic press can survive a load (satisfied
 		// by construction now, not by cleanup).
@@ -771,6 +860,10 @@ namespace FHPA
 
 	void InputHandler::Tick(float a_delta)
 	{
+		if (_blockKey == BlockKeyState::kAway || _powerWaits) {
+			GuardTick(a_delta);
+		}
+
 		// BFCO's forced-special promotion (shield/torch/spell off-hand only).
 		// The tap variant already fired on the press; holding both buttons past
 		// the window upgrades it to the power variant, mirroring how the game
@@ -839,6 +932,7 @@ namespace FHPA
 
 		const auto stance = GetStance(player);
 		if (stance == Stance::kPassthrough) {
+			HandleBlockKey(*a_event);
 			return RE::BSEventNotifyControl::kContinue;  // bows / spells: vanilla
 		}
 		const auto off = GetOffHand(player);
@@ -850,6 +944,10 @@ namespace FHPA
 				continue;
 			}
 			const auto& user = btn->QUserEvent();
+
+			if (IsKey(btn, g_config.blockKey)) {
+				continue;  // HandleBlockKey's, whatever it is bound to
+			}
 
 			if (user == kLeftAttack) {  // RMB: the only button we act on
 				// Never a gamepad. The whole scheme hangs off Run as the block
@@ -864,7 +962,7 @@ namespace FHPA
 				if (btn->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
 					continue;
 				}
-				HandleRMB(btn, player, stance, off, held.lmb, held.modifier);
+				HandleRMB(btn, player, stance, off, held.lmb, held.modifier, held.blockKey);
 				continue;
 			}
 
@@ -877,11 +975,98 @@ namespace FHPA
 				_specialArmed = false;
 			}
 		}
+		// After the buttons: a power attack thrown in this very batch has to hold
+		// the key back from it.
+		HandleBlockKey(*a_event);
 		return RE::BSEventNotifyControl::kContinue;
 	}
 
+	void InputHandler::HandleBlockKey(RE::InputEvent* a_chain)
+	{
+		if (g_config.blockKey == kNoKey || !InGameplayContext()) {
+			return;
+		}
+		for (auto* e = a_chain; e; e = e->next) {
+			auto* btn = e->AsButtonEvent();
+			if (!btn || !IsKey(btn, g_config.blockKey)) {
+				continue;
+			}
+			if (btn->IsDown() || btn->IsUp()) {
+				_blockKey = BlockKeyState::kThrough;
+				SKSE::log::debug("block key {}", btn->IsDown() ? "down" : "up");
+			}
+			switch (_blockKey) {
+			case BlockKeyState::kThrough:
+				break;
+			case BlockKeyState::kLetGo:
+				btn->GetRuntimeData().value = 0.0F;
+				_blockKey = BlockKeyState::kAway;
+				break;
+			case BlockKeyState::kAway:
+				btn->SetUserEvent("");
+				continue;
+			case BlockKeyState::kPressAgain:
+				btn->GetRuntimeData().heldDownSecs = 0.0F;
+				_blockKey = BlockKeyState::kThrough;
+				break;
+			}
+			btn->SetUserEvent(kLeftAttack);
+		}
+	}
+
+	void InputHandler::GuardTick(float a_delta)
+	{
+		// Neither wait may last for ever: a guard some other mod keeps up, and an
+		// attack that was accepted but never played.
+		constexpr float kGuardLimitSecs = 0.6F;
+		constexpr float kAttackLimitSecs = 2.0F;
+
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player || !player->Is3DLoaded()) {
+			return;
+		}
+		const auto* state = player->AsActorState();
+		_waited += a_delta;
+		if (_powerWaits) {
+			// Down in the graph too, about 0.2s after the release: MCO, BFCO and
+			// the vanilla first person play the attack from there, and drop one
+			// that comes while the guard is still going down (measured in first
+			// person).
+			if (!player->IsBlocking()) {
+				_powerWaits = false;
+				StartPowerAttack(player);
+			} else if (_waited > kGuardLimitSecs) {
+				_powerWaits = false;
+				_blockKey = BlockKeyState::kPressAgain;
+				SKSE::log::debug("the guard did not go down: no power attack");
+			}
+			return;
+		}
+		// The attack data is there from the event on and the game clears it when
+		// the attack ends. The attack state alone starts too late: with NBTP it
+		// stays kNone through the wind-up (measured).
+		const bool swinging = state->GetAttackState() != RE::ATTACK_STATE_ENUM::kNone;
+		_attackSeen = _attackSeen || swinging;
+		if (!swinging && (!HasAttackData(player) || (!_attackSeen && _waited > kAttackLimitSecs))) {
+			SKSE::log::debug("block key back after {:.2f}s (attackSeen={})", _waited, _attackSeen);
+			_blockKey = BlockKeyState::kPressAgain;
+		}
+	}
+
+	void InputHandler::StartPowerAttack(RE::Actor* a_player)
+	{
+		const bool started = FirePowerAttack(a_player);
+		if (_blockKey == BlockKeyState::kThrough) {
+			return;  // no guard to give back
+		}
+		// Another power attack before the guard is back moves the wait to that one.
+		_blockKey = started ? BlockKeyState::kAway : BlockKeyState::kPressAgain;
+		_attackSeen = false;
+		_waited = 0.0F;
+	}
+
 	void InputHandler::HandleRMB(RE::ButtonEvent* a_btn, RE::Actor* a_player,
-		Stance a_stance, OffHand a_off, bool a_lmbHeld, bool a_modHeld)
+		Stance a_stance, OffHand a_off, bool a_lmbHeld, bool a_modHeld, bool a_blockKeyHeld)
 	{
 		// Which states the framework will special in on its own. BFCO documents
 		// its special as "[key M1+M2]" for dw & 2hm & h2h & 1hmOnly, and MCO's
@@ -935,7 +1120,14 @@ namespace FHPA
 				// waiting to see if it arrives -- so the power attack costs zero
 				// latency. The trade is that LMB must land first (or same frame)
 				// for a special; an RMB that lands first is a power attack.
-				FirePowerAttack(a_player);
+				if (a_blockKeyHeld && a_player->IsBlocking() && CanPowerAttack(a_player)) {
+					// Guard up, by our own key: down first (GuardTick).
+					_blockKey = BlockKeyState::kLetGo;
+					_powerWaits = true;
+					_waited = 0.0F;
+				} else {
+					StartPowerAttack(a_player);
+				}
 			}
 
 			// Diagnostics: which branch each RMB press took, and WHY. mod and
@@ -975,43 +1167,31 @@ namespace FHPA
 	}
 
 	// --------------------------------------------------------- config report --
-	// Say, once at startup, what the block modifier actually is -- and whether
-	// the player has picked a key the game is already using.
+	// Say, once at startup, what blocks -- and whether the player has picked a
+	// key the game is already using.
 	//
-	// We do not refuse the key or swallow its event (the shipping Run modifier
-	// is not swallowed either, which is why "block = walk" works). The player
-	// may well want a key that does something. But a modifier that silently
-	// sheathes your weapon every time you block is the kind of thing that gets
-	// reported as "the mod is broken", so it goes in the log where the answer
-	// is.
-	void ReportBlockModifier()
+	// We do not refuse such a key. A modifier does not swallow its event either
+	// (nor does the shipping Run, which is why "block = walk" works), and the
+	// player may well want a key that does something. But a modifier that
+	// silently sheathes your weapon every time you block is the kind of thing
+	// that gets reported as "the mod is broken", so it goes in the log where the
+	// answer is.
+	void ReportBlockControl()
 	{
-		if (g_config.blockModifierKey == kNoKey) {
-			SKSE::log::info("block modifier: Run control (default)");
+		const bool alone = g_config.blockKey != kNoKey;
+		const auto key = alone ? g_config.blockKey : g_config.blockModifierKey;
+		if (key == kNoKey) {
+			SKSE::log::info("block: Run control + RMB (default)");
 			return;
 		}
-
-		const std::uint32_t key = g_config.blockModifierKey;
-		const bool          isMouse = key >= 256;
-		const std::uint32_t id = isMouse ? key - 256 : key;
-
-		std::string_view bound{};
-		if (auto* cm = RE::ControlMap::GetSingleton()) {
-			bound = cm->GetUserEventName(
-				id,
-				isMouse ? RE::INPUT_DEVICE::kMouse : RE::INPUT_DEVICE::kKeyboard,
-				RE::UserEvents::INPUT_CONTEXT_ID::kGameplay);
-		}
-
+		const char* const name = alone ? "iBlockKey" : "iBlockModifier";
+		const auto        bound = BoundControl(key);
 		if (bound.empty()) {
-			SKSE::log::info(
-				"block modifier: iBlockModifier={} ({} {}), unused by the game",
-				key, isMouse ? "mouse button" : "scancode", id);
+			SKSE::log::info("block: {}={} ({}), unused by the game", name, key, KeyName(key));
 		} else {
-			SKSE::log::warn(
-				"block modifier: iBlockModifier={} ({} {}) is already bound to "
-				"\"{}\" -- that action will still fire while you block",
-				key, isMouse ? "mouse button" : "scancode", id, bound);
+			SKSE::log::warn("block: {}={} ({}) is already bound to \"{}\" -- that action {}",
+				name, key, KeyName(key), bound,
+				alone ? "no longer fires from this key" : "will still fire while you block");
 		}
 	}
 
@@ -1064,7 +1244,7 @@ namespace FHPA
 		if (auto* ui = RE::UI::GetSingleton()) {
 			ui->AddEventSink<RE::MenuOpenCloseEvent>(MCMWatch::GetSingleton());
 		}
-		ReportBlockModifier();
+		ReportBlockControl();
 
 		// The framework is resolved later, off the live graph -- see
 		// EnsureFramework. Nothing here can see it yet.

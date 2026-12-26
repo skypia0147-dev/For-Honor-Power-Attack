@@ -8,7 +8,7 @@ Right-click is the power attack. Install and play — no configuration.
 |---|---|
 | `LMB` | Normal attack (unchanged) |
 | `RMB` | **Power attack** |
-| `Run` + `RMB` | Block / off-hand cast |
+| `Run` + `RMB` | Block / off-hand cast (or one key of your own, see Settings) |
 | `LMB` + `RMB` | Special attack (BFCO: tap and hold differ) |
 | `Sprint` + `RMB` | Sprinting power attack (MCO: weapons need the perk by default, as in vanilla. Without it, a normal power attack) |
 | `Jump` + `RMB` | Jump power attack (BFCO only) |
@@ -48,11 +48,22 @@ Install with a mod manager. That is all.
 | `bFirstPerson` | `true` | `false`: right click is vanilla in first person (block or left hand) |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + RMB gives directional power attacks |
 | `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (unarmed and BFCO never need it) |
+| `iBlockKey` | *(empty)* | One key that blocks by itself. Right click is then always the power attack |
 | `iBlockModifier` | *(empty)* | Use your own key as the block modifier instead of `Run` |
 | `bDebugLog` | `false` | Diagnostics only |
 
-With SKSE Menu Framework (optional), `bFirstPerson` and `bSprintPowerAttackNeedsPerk` can also be changed in
-game, under For Honor Power Attack > Settings. They apply at once and are saved to the INI.
+With SKSE Menu Framework (optional), `bFirstPerson`, `bSprintPowerAttackNeedsPerk` and the block key can also be
+changed in game, under For Honor Power Attack > Settings. They apply at once and are saved to the INI.
+
+### A block key of its own
+
+Put a key code in `iBlockKey` (codes below), or use Set key on the SKSE Menu
+Framework page. That key alone then blocks, and casts with a spell in the left
+hand. With the key held, `LMB` bashes and `RMB` lowers the guard for a power
+attack, and the guard comes back when the attack ends.
+
+What the key did in the game no longer happens, and the modifier is not used
+while a block key is set. The left and right attack buttons cannot be used.
 
 ### Changing the block modifier
 
@@ -94,11 +105,10 @@ Also:
 - **BFCO MCM**: turn `RMB Power Attack` off — same button, same problem. The `Jumping Attack` toggle is respected.
 - Torch bash and the dual-wield left-hand attack are dropped by design.
 
-### Want a dedicated block key instead of Run + RMB?
+### Dual Wield Parrying SKSE
 
-**Dual Wield Parrying SKSE** works alongside this mod — it binds its own key
-(`V` by default, set in its INI) and never touches the right mouse button. Use it
-if you would rather block with one key than hold a modifier.
+It works alongside this mod. Do not give both the same block key (its default is
+`V`).
 
 ## License and Source
 

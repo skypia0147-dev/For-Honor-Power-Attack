@@ -9,6 +9,8 @@
 //                                            mod follows whatever you rebind it
 //                                            to, because it matches the control
 //                                            and not the key)
+//   block key      block / off-hand cast    (opt-in: iBlockKey. RMB is then the
+//                                            power attack whatever else is held)
 //   LMB + RMB      the framework's special  (BFCO: tap and hold are different
 //                                            moves; MCO has only the one)
 //   Alt + RMB      sprinting power attack
@@ -99,7 +101,7 @@ namespace FHPA
 	};
 
 	// ------------------------------------------------------------- config --
-	// "no key set" for the custom modifier. Not zero: 0 is a real scancode.
+	// "no key set". Not zero: 0 is a real scancode.
 	inline constexpr std::uint32_t kNoKey = 0xFFFFFFFFu;
 
 	// Defaults are the shipping scheme: installing the plugin is enough.
@@ -144,6 +146,12 @@ namespace FHPA
 		// Gamepad (266+) is deliberately absent: the pad is still turned away in
 		// ProcessEvent, so a pad modifier would have nothing to modify.
 		std::uint32_t blockModifierKey{ kNoKey };
+
+		// A key that blocks by itself, in the same numbering. kNoKey (the
+		// default): block with the modifier + RMB, above. Set: this key is a
+		// second "Left Attack/Block" button, and the modifier is out of use, so
+		// RMB is always the power attack.
+		std::uint32_t blockKey{ kNoKey };
 
 		// Log every input decision (which branch an RMB took, which event was
 		// fired). Off by default: the log flushes on write, so this puts a disk
@@ -197,7 +205,17 @@ namespace FHPA
 		// the event untouched or blanks its userEvent; there is no third option,
 		// and a press that returns without doing one of the two is a bug.
 		void HandleRMB(RE::ButtonEvent* a_btn, RE::Actor* a_player,
-			Stance a_stance, OffHand a_off, bool a_lmbHeld, bool a_modHeld);
+			Stance a_stance, OffHand a_off, bool a_lmbHeld, bool a_modHeld,
+			bool a_blockKeyHeld);
+
+		// The block key is a second binding of the game's own left-hand control:
+		// its events are given that control's name, and the game does the rest
+		// (block, bash, off-hand cast). What the key was bound to before does
+		// not see it.
+		void HandleBlockKey(RE::InputEvent* a_chain);
+		// The power attack, and what the block key does under it (below).
+		void StartPowerAttack(RE::Actor* a_player);
+		void GuardTick(float a_delta);
 
 		// Everything below is live input state, and every one of it must be
 		// cleared by Reset() -- a value that survives a load fires into the
@@ -219,6 +237,26 @@ namespace FHPA
 		// and nothing to promote to.
 		bool  _specialArmed{ false };
 		float _specialHeld{ 0.0F };
+
+		// The block key under a power attack. RMB with the guard up is what a
+		// player would do by hand: let the guard down, attack, raise it again.
+		// The game is told exactly that. An attack event sent into a raised guard
+		// plays, but the game never counts it as an attack: it blocks all through
+		// it and charges no stamina (measured). And hiding the key's events is
+		// not enough to end a guard, because the game remembers the key is down.
+		//
+		// A real press or release of the key puts it back to kThrough at once.
+		enum class BlockKeyState
+		{
+			kThrough,    // the game sees the key as it is
+			kLetGo,      // the key's next event becomes its release
+			kAway,       // released as far as the game knows; events are hidden
+			kPressAgain  // the key's next event becomes its press
+		};
+		BlockKeyState _blockKey{ BlockKeyState::kThrough };
+		bool          _powerWaits{ false };  // for the guard to be down
+		bool          _attackSeen{ false };
+		float         _waited{ 0.0F };
 	};
 
 	// ------------------------------------------------------------ actions --
@@ -237,8 +275,8 @@ namespace FHPA
 	// Picks the variant the situation calls for -- sprint, one of the four
 	// directionals, or in-place -- from the player's live movement input.
 	// Vanilla makes that same choice internally when it owns the button; driving
-	// the graph means making it here.
-	void FirePowerAttack(RE::Actor* a_player);
+	// the graph means making it here. False: no attack came of it.
+	bool FirePowerAttack(RE::Actor* a_player);
 
 	// Forces the framework's special in a state it never fires in itself
 	// (shield/torch/spell off-hand) by driving the hijacked vanilla dual-wield
@@ -266,6 +304,15 @@ namespace FHPA
 	[[nodiscard]] bool Get(const Switch& a_switch);
 	// Writes the INI too. Main thread.
 	void Set(const Switch& a_switch, bool a_on);
+
+	// The block key, for the same page. Keys are numbered as in the INI, and
+	// kNoKey clears it.
+	[[nodiscard]] std::uint32_t BlockKey();
+	void                        SetBlockKey(std::uint32_t a_key);  // INI too. Main thread.
+	// Not the attack buttons themselves: the scheme is built on those two.
+	[[nodiscard]] bool             CanBeBlockKey(std::uint32_t a_key);
+	[[nodiscard]] std::string      KeyName(std::uint32_t a_key);
+	[[nodiscard]] std::string_view BoundControl(std::uint32_t a_key);  // empty: unused
 
 	// SKSE entry point (kDataLoaded).
 	void OnDataLoaded();
