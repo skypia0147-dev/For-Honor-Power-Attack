@@ -51,7 +51,7 @@ namespace FHPA::Menu
 				g_api.SetTooltip("%s",
 					"On: as in vanilla, Critical Charge or Great Critical Charge. Without it, a normal power attack\n"
 					"Off: no perk needed\n"
-					"BFCO never needs the perk");
+					"Unarmed and BFCO never need the perk");
 			}
 		}
 	}

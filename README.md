@@ -10,7 +10,7 @@ Right-click is the power attack. Install and play — no configuration.
 | `RMB` | **Power attack** |
 | `Run` + `RMB` | Block / off-hand cast |
 | `LMB` + `RMB` | Special attack (BFCO: tap and hold differ) |
-| `Sprint` + `RMB` | Sprinting power attack (MCO: needs the perk by default, as in vanilla. Without it, a normal power attack) |
+| `Sprint` + `RMB` | Sprinting power attack (MCO: weapons need the perk by default, as in vanilla. Without it, a normal power attack) |
 | `Jump` + `RMB` | Jump power attack (BFCO only) |
 | `Run` + `RMB` held, then `LMB` | Bash / power bash |
 
@@ -46,7 +46,7 @@ Install with a mod manager. That is all.
 |---|---|---|
 | `bEnabled` | `true` | Turn the remap off without uninstalling |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + RMB gives directional power attacks |
-| `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (BFCO never needs it) |
+| `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (unarmed and BFCO never need it) |
 | `iBlockModifier` | *(empty)* | Use your own key as the block modifier instead of `Run` |
 | `bDebugLog` | `false` | Diagnostics only |
 

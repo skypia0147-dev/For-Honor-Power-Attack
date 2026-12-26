@@ -310,16 +310,19 @@ namespace FHPA
 		// BFCO is the exception. Its own records send _Sprint for every weapon
 		// and ask for no perk, and _2HMSprint is its jump attack.
 		//
+		// Fists always get theirs: the game has no record for them, and so no perk
+		// that could ever give it to them.
+		//
 		// bSprintPowerAttackNeedsPerk=false leaves the records out: the weapon
 		// alone picks the event.
 		[[nodiscard]] const char* SprintPowerEvent(RE::Actor* a_player)
 		{
-			if (g_framework == Framework::kBFCO) {
+			if (g_framework == Framework::kBFCO || GetStance(a_player) == Stance::kUnarmed) {
 				return "attackPowerStart_Sprint";
 			}
 			if (!g_config.sprintNeedsPerk) {
 				const auto* weapon = AsWeapon(a_player->GetEquippedObject(false));
-				switch (weapon ? weapon->GetWeaponType() : RE::WEAPON_TYPE::kHandToHandMelee) {
+				switch (weapon ? weapon->GetWeaponType() : RE::WEAPON_TYPE::kOneHandSword) {
 				case RE::WEAPON_TYPE::kTwoHandSword:
 					return "attackPowerStart_2HMSprint";
 				case RE::WEAPON_TYPE::kTwoHandAxe:

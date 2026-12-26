@@ -116,8 +116,9 @@ namespace FHPA
 		bool directionalPowerAttack{ false };
 
 		// Does a sprinting power attack need Critical Charge / Great Critical
-		// Charge, as the game's own does? Off: any sprinting RMB is one. BFCO
-		// asks for no perk of its own, so this changes nothing there.
+		// Charge, as the game's own does? Off: any sprinting RMB is one. Fists
+		// never need it, and BFCO asks for no perk of its own, so this changes
+		// nothing for either.
 		bool sprintNeedsPerk{ true };
 
 		// The key that gives the left hand back, when the player wants one of
