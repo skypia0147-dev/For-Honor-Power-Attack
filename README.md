@@ -10,7 +10,7 @@ Right-click is the power attack. Install and play — no configuration.
 | `RMB` | **Power attack** |
 | `Run` + `RMB` | Block / off-hand cast |
 | `LMB` + `RMB` | Special attack (BFCO: tap and hold differ) |
-| `Sprint` + `RMB` | Sprinting power attack |
+| `Sprint` + `RMB` | Sprinting power attack (MCO: needs the perk by default, as in vanilla. Without it, a normal power attack) |
 | `Jump` + `RMB` | Jump power attack (BFCO only) |
 | `Run` + `RMB` held, then `LMB` | Bash / power bash |
 
@@ -30,6 +30,7 @@ A pad already has attack and block on separate triggers anyway.
 - SKSE64
 - Address Library for SKSE Plugins
 - **BFCO** or **ADXP\|MCO** — detected automatically
+- With NBTP - MCO: NBTP - MCO 1.0.3 or later
 
 Works on SE 1.5.x and AE 1.6.x.
 
@@ -45,8 +46,12 @@ Install with a mod manager. That is all.
 |---|---|---|
 | `bEnabled` | `true` | Turn the remap off without uninstalling |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + RMB gives directional power attacks |
+| `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (BFCO never needs it) |
 | `iBlockModifier` | *(empty)* | Use your own key as the block modifier instead of `Run` |
 | `bDebugLog` | `false` | Diagnostics only |
+
+With SKSE Menu Framework (optional), `bSprintPowerAttackNeedsPerk` can also be changed in game, under
+For Honor Power Attack > Settings. It applies at once and is saved to the INI.
 
 ### Changing the block modifier
 

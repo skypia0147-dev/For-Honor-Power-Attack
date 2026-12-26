@@ -1,6 +1,6 @@
 {
     "name": "for-honor-power-attack",
-    "version-string": "2.1.1",
+    "version-string": "2.1.2",
     "dependencies": [
         "spdlog",
         "fmt",

@@ -115,6 +115,11 @@ namespace FHPA
 		// power attack on its own button.
 		bool directionalPowerAttack{ false };
 
+		// Does a sprinting power attack need Critical Charge / Great Critical
+		// Charge, as the game's own does? Off: any sprinting RMB is one. BFCO
+		// asks for no perk of its own, so this changes nothing there.
+		bool sprintNeedsPerk{ true };
+
 		// The key that gives the left hand back, when the player wants one of
 		// their own instead of Run.
 		//
@@ -241,6 +246,11 @@ namespace FHPA
 	//   MCO   has one special (the weapon art) and picks its entry event by
 	//         weapon type instead, ignoring a_power entirely.
 	bool ForceSpecialAttack(RE::Actor* a_player, Stance a_stance, bool a_power);
+
+	// The one setting the menu page changes (Menu.cpp). Setting it writes the
+	// INI too. Main thread.
+	[[nodiscard]] bool SprintNeedsPerk();
+	void               SetSprintNeedsPerk(bool a_needed);
 
 	// SKSE entry point (kDataLoaded).
 	void OnDataLoaded();

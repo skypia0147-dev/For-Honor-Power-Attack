@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "" FORCE)
-project(ForHonorPowerAttack VERSION 2.1.1)
+project(ForHonorPowerAttack VERSION 2.1.2)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -31,6 +31,7 @@ find_path(SIMPLEINI_INCLUDE_DIRS "SimpleIni.h")
 add_library(${PROJECT_NAME} MODULE
     src/main.cpp
     src/ForHonorPowerAttack.cpp
+    src/Menu.cpp
 )
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)

@@ -1,14 +1,20 @@
 #include "PCH.h"
 
 #include "ForHonorPowerAttack.h"
+#include "Menu.h"
 
 #include <SimpleIni.h>
+
+#include <filesystem>
+#include <fstream>
 
 namespace FHPA
 {
 	namespace
 	{
 		Config g_config;
+
+		constexpr auto kIniPath = R"(Data\SKSE\Plugins\ForHonorPowerAttack.ini)";
 
 		// controlmap.txt (verified): Right Attack/Block = mouse 0x0 = LMB = the
 		// RIGHT hand, Left Attack/Block = mouse 0x1 = RMB = the LEFT hand.
@@ -289,6 +295,57 @@ namespace FHPA
 			}
 			return vec.x > 0.0F ? "attackPowerStartRight" : "attackPowerStartLeft";
 		}
+
+		// The sprinting power attack the game itself would start now, or nullptr
+		// when it would start none (no Critical Charge / Great Critical Charge).
+		//
+		// The game keeps that choice in its idle records: one per weapon group,
+		// each with its own event and its own perk condition (measured with the
+		// game's own power attack action: _Sprint one-handed, _2HMSprint for the
+		// greatsword, _2HWSprint for the battleaxe and warhammer, and an ordinary
+		// power attack without the perk). So the records are asked rather than
+		// the perks: whatever a perk overhaul changed or added there is followed,
+		// with no form of ours to keep up to date.
+		//
+		// BFCO is the exception. Its own records send _Sprint for every weapon
+		// and ask for no perk, and _2HMSprint is its jump attack.
+		//
+		// bSprintPowerAttackNeedsPerk=false leaves the records out: the weapon
+		// alone picks the event.
+		[[nodiscard]] const char* SprintPowerEvent(RE::Actor* a_player)
+		{
+			if (g_framework == Framework::kBFCO) {
+				return "attackPowerStart_Sprint";
+			}
+			if (!g_config.sprintNeedsPerk) {
+				const auto* weapon = AsWeapon(a_player->GetEquippedObject(false));
+				switch (weapon ? weapon->GetWeaponType() : RE::WEAPON_TYPE::kHandToHandMelee) {
+				case RE::WEAPON_TYPE::kTwoHandSword:
+					return "attackPowerStart_2HMSprint";
+				case RE::WEAPON_TYPE::kTwoHandAxe:
+					return "attackPowerStart_2HWSprint";
+				default:
+					return "attackPowerStart_Sprint";
+				}
+			}
+			// AttackRightPowerForwardSprinting (Skyrim.esm). The other weapon
+			// groups' records are its siblings.
+			constexpr RE::FormID kOneHandedSprintPower = 0x000EC3CC;
+			auto* record = RE::TESForm::LookupByID<RE::TESIdleForm>(kOneHandedSprintPower);
+			auto* siblings = record && record->parentIdle ? record->parentIdle->childIdles : nullptr;
+			if (!siblings) {
+				SKSE::log::warn("the game's sprinting power attack records were not found");
+				return nullptr;
+			}
+			for (auto* form : *siblings) {
+				auto* idle = form ? form->As<RE::TESIdleForm>() : nullptr;
+				if (idle && std::strstr(idle->animEventName.c_str(), "Sprint") &&
+				    idle->CheckConditions(a_player, nullptr, false)) {
+					return idle->animEventName.c_str();
+				}
+			}
+			return nullptr;
+		}
 	}
 
 	// ---------------------------------------------------------------- stance --
@@ -384,12 +441,14 @@ namespace FHPA
 		Config cfg;
 		CSimpleIniA ini;
 		ini.SetUnicode();
-		if (ini.LoadFile(R"(Data\SKSE\Plugins\ForHonorPowerAttack.ini)") < 0) {
+		if (ini.LoadFile(kIniPath) < 0) {
 			return cfg;  // no file -> shipping defaults, which is the point
 		}
 		cfg.enabled = ini.GetBoolValue("General", "bEnabled", cfg.enabled);
 		cfg.directionalPowerAttack = ini.GetBoolValue(
 			"Controls", "bDirectionalPowerAttack", cfg.directionalPowerAttack);
+		cfg.sprintNeedsPerk = ini.GetBoolValue(
+			"Controls", "bSprintPowerAttackNeedsPerk", cfg.sprintNeedsPerk);
 		// Empty (or absent) means "follow the Run control", which is what the
 		// mod has always done -- so an untouched INI changes nothing. -1 is the
 		// sentinel for that because 0 is a real scancode.
@@ -408,6 +467,36 @@ namespace FHPA
 		return cfg;
 	}
 
+	bool SprintNeedsPerk() { return g_config.sprintNeedsPerk; }
+
+	void SetSprintNeedsPerk(bool a_needed)
+	{
+		g_config.sprintNeedsPerk = a_needed;
+
+		// Only this key is written. The file's comments and its other lines stay
+		// as the player left them.
+		CSimpleIniA ini;
+		ini.SetUnicode();
+		std::error_code error;
+		if (std::filesystem::exists(kIniPath, error) && ini.LoadFile(kIniPath) < 0) {
+			SKSE::log::error("ForHonorPowerAttack.ini could not be read: not saved");
+			return;
+		}
+		ini.SetValue("Controls", "bSprintPowerAttackNeedsPerk", a_needed ? "true" : "false");
+		std::string text;
+		if (ini.Save(text) < 0) {
+			SKSE::log::error("ForHonorPowerAttack.ini could not be written: not saved");
+			return;
+		}
+		std::ofstream file(kIniPath, std::ios::binary | std::ios::trunc);
+		file << text;
+		file.close();
+		if (file) {
+			SKSE::log::info("sprintNeedsPerk={} saved to ForHonorPowerAttack.ini", a_needed);
+		} else {
+			SKSE::log::error("ForHonorPowerAttack.ini could not be written");
+		}
+	}
 
 	// --------------------------------------------------------------- actions --
 	void FirePowerAttack(RE::Actor* a_player)
@@ -454,11 +543,15 @@ namespace FHPA
 		// so there it is simply rejected and nothing happens, which is right --
 		// no framework check needed.
 		const bool midair = a_player->IsInMidair();
-		const char* const ev =
-			midair                                  ? "attackPowerStart_2HMSprint"
-			: a_player->AsActorState()->IsSprinting() ? "attackPowerStart_Sprint"
-			: g_config.directionalPowerAttack         ? DirectionalPowerEvent()
-			                                          : "attackPowerStartInPlace";
+		// Sprinting without the perk is an ordinary power attack, as in vanilla
+		// (bSprintPowerAttackNeedsPerk).
+		const char* const sprint =
+			!midair && a_player->AsActorState()->IsSprinting() ? SprintPowerEvent(a_player)
+			                                                   : nullptr;
+		const char* const ev = midair                            ? "attackPowerStart_2HMSprint"
+		                       : sprint                          ? sprint
+		                       : g_config.directionalPowerAttack ? DirectionalPowerEvent()
+		                                                         : "attackPowerStartInPlace";
 
 		if (midair) {
 			// The jump attack is BFCO's, and so is the switch that turns it off.
@@ -947,7 +1040,9 @@ namespace FHPA
 
 		// The framework is resolved later, off the live graph -- see
 		// EnsureFramework. Nothing here can see it yet.
-		SKSE::log::info("directional={} debugLog={} bfcoJumpAttack={}",
-			g_config.directionalPowerAttack, g_config.debugLog, g_bfcoJumpAttack);
+		SKSE::log::info("directional={} sprintNeedsPerk={} debugLog={} bfcoJumpAttack={}",
+			g_config.directionalPowerAttack, g_config.sprintNeedsPerk, g_config.debugLog,
+			g_bfcoJumpAttack);
+		Menu::Register();
 	}
 }
