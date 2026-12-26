@@ -9,8 +9,10 @@
 //                                            mod follows whatever you rebind it
 //                                            to, because it matches the control
 //                                            and not the key)
-//   block key      block / off-hand cast    (opt-in: iBlockKey. RMB is then the
-//                                            power attack whatever else is held)
+//   block key      block, whatever the left hand holds (opt-in: iBlockKey.
+//                                            Run + RMB then only casts the
+//                                            off-hand spell, and any other RMB
+//                                            is the power attack)
 //   LMB + RMB      the framework's special  (BFCO: tap and hold are different
 //                                            moves; MCO has only the one)
 //   Alt + RMB      sprinting power attack
@@ -83,6 +85,7 @@ namespace FHPA
 	// their attacks and nothing in return (measured on horseback and as a
 	// werewolf). The whole press goes to the game instead.
 	[[nodiscard]] bool LeftHandAttacks(RE::Actor* a_player);
+	[[nodiscard]] bool NeedsOwnGuard(RE::Actor* a_player);
 
 	// ---------------------------------------------------------- framework --
 	// Which attack framework is driving the behaviour graph. It decides how the
@@ -148,9 +151,8 @@ namespace FHPA
 		std::uint32_t blockModifierKey{ kNoKey };
 
 		// A key that blocks by itself, in the same numbering. kNoKey (the
-		// default): block with the modifier + RMB, above. Set: this key is a
-		// second "Left Attack/Block" button, and the modifier is out of use, so
-		// RMB is always the power attack.
+		// default): block with the modifier + RMB, above. Set: this key blocks,
+		// and modifier + RMB is left with casting the off-hand spell.
 		std::uint32_t blockKey{ kNoKey };
 
 		// Log every input decision (which branch an RMB took, which event was
@@ -208,11 +210,15 @@ namespace FHPA
 			Stance a_stance, OffHand a_off, bool a_lmbHeld, bool a_modHeld,
 			bool a_blockKeyHeld);
 
-		// The block key is a second binding of the game's own left-hand control:
-		// its events are given that control's name, and the game does the rest
-		// (block, bash, off-hand cast). What the key was bound to before does
-		// not see it.
-		void HandleBlockKey(RE::InputEvent* a_chain);
+		// The block key always blocks. Where the left-hand control would block
+		// (shield, torch, two-handed, empty), the key's events are given that
+		// control's name and the game does the rest. With a spell, a staff or a
+		// weapon in the left hand that control casts or swings instead, so there
+		// the guard is raised and lowered here. What the key was bound to before
+		// does not see it either way.
+		void HandleBlockKey(RE::InputEvent* a_chain, RE::Actor* a_player);
+		void RaiseGuard(RE::Actor* a_player);
+		void LowerGuard();
 		// The power attack, and what the block key does under it (below).
 		void StartPowerAttack(RE::Actor* a_player);
 		void GuardTick(float a_delta);
@@ -254,6 +260,12 @@ namespace FHPA
 			kPressAgain  // the key's next event becomes its press
 		};
 		BlockKeyState _blockKey{ BlockKeyState::kThrough };
+		// Who acts on the key for the current press. Decided once per press, so
+		// that the game gets the release of every press it was given.
+		enum class KeyOwner { kNobody, kGame, kUs };
+		KeyOwner      _keyOwner{ KeyOwner::kNobody };
+		bool          _guardRaised{ false };  // by RaiseGuard
+		float         _sinceRaise{ 0.0F };
 		bool          _powerWaits{ false };  // for the guard to be down
 		bool          _attackSeen{ false };
 		float         _waited{ 0.0F };

@@ -8,7 +8,7 @@ Right-click is the power attack. Install and play — no configuration.
 |---|---|
 | `LMB` | Normal attack (unchanged) |
 | `RMB` | **Power attack** |
-| `Run` + `RMB` | Block / off-hand cast (or one key of your own, see Settings) |
+| `Run` + `RMB` | Block / off-hand cast (or block with one key of your own, see Settings) |
 | `LMB` + `RMB` | Special attack (BFCO: tap and hold differ) |
 | `Sprint` + `RMB` | Sprinting power attack (MCO: weapons need the perk by default, as in vanilla. Without it, a normal power attack) |
 | `Jump` + `RMB` | Jump power attack (BFCO only) |
@@ -48,7 +48,7 @@ Install with a mod manager. That is all.
 | `bFirstPerson` | `true` | `false`: right click is vanilla in first person (block or left hand) |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + RMB gives directional power attacks |
 | `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (unarmed and BFCO never need it) |
-| `iBlockKey` | *(empty)* | One key that blocks by itself. Right click is then always the power attack |
+| `iBlockKey` | *(empty)* | One key that blocks by itself, whatever the left hand holds |
 | `iBlockModifier` | *(empty)* | Use your own key as the block modifier instead of `Run` |
 | `bDebugLog` | `false` | Diagnostics only |
 
@@ -58,12 +58,14 @@ changed in game, under For Honor Power Attack > Settings. They apply at once and
 ### A block key of its own
 
 Put a key code in `iBlockKey` (codes below), or use Set key on the SKSE Menu
-Framework page. That key alone then blocks, and casts with a spell in the left
-hand. With the key held, `LMB` bashes and `RMB` lowers the guard for a power
-attack, and the guard comes back when the attack ends.
+Framework page. That key alone then blocks, also with a spell, a staff or a
+weapon in the left hand. With the key held, `LMB` bashes and `RMB` lowers the
+guard for a power attack, and the guard comes back when the attack ends.
 
-What the key did in the game no longer happens, and the modifier is not used
-while a block key is set. The left and right attack buttons cannot be used.
+`Run` + `RMB` still casts the left-hand spell, and does nothing else while a
+block key is set. With bows and right-hand magic the key does what the game's own
+left-hand button does. What the key did in the game before no longer happens. The
+left and right attack buttons cannot be used.
 
 ### Changing the block modifier
 
@@ -102,7 +104,7 @@ all. Pick one:
 
 Also:
 
-- **BFCO MCM**: turn `RMB Power Attack` off — same button, same problem. The `Jumping Attack` toggle is respected.
+- **BFCO MCM**: turn `Enable BlockKey to PowerAttack` off — same button, same problem. The `Enable JumpingAttack` toggle is respected.
 - Torch bash and the dual-wield left-hand attack are dropped by design.
 
 ### Dual Wield Parrying SKSE

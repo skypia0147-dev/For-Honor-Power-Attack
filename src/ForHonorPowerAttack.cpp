@@ -75,12 +75,9 @@ namespace FHPA
 		}
 
 		// The modifier is the Run control, or the player's own key when one is
-		// set. With a block key there is none: that key blocks by itself.
+		// set.
 		[[nodiscard]] bool IsModifier(const RE::ButtonEvent* a_btn)
 		{
-			if (g_config.blockKey != kNoKey) {
-				return false;
-			}
 			const auto key = g_config.blockModifierKey;
 			return key == kNoKey ? a_btn->QUserEvent() == kRun : IsKey(a_btn, key);
 		}
@@ -480,6 +477,19 @@ namespace FHPA
 		       !race->data.flags.any(RE::RACE_DATA::Flag::kFaceGenHead);
 	}
 
+	// Would the game's left-hand control do something else than block? Then the
+	// block key has to raise the guard itself.
+	bool NeedsOwnGuard(RE::Actor* a_player)
+	{
+		const auto stance = GetStance(a_player);
+		if (stance == Stance::kPassthrough || stance == Stance::kTwoHanded ||
+		    LeftHandAttacks(a_player)) {
+			return false;
+		}
+		const auto off = GetOffHand(a_player);
+		return off == OffHand::kMagic || off == OffHand::kWeapon;
+	}
+
 	// ---------------------------------------------------------------- config --
 	Config Config::Load()
 	{
@@ -849,6 +859,9 @@ namespace FHPA
 		_rmbPassedThrough = false;
 		_specialArmed = false;
 		_specialHeld = 0.0F;
+		LowerGuard();  // clears _guardRaised
+		_sinceRaise = 0.0F;
+		_keyOwner = KeyOwner::kNobody;
 		_blockKey = BlockKeyState::kThrough;
 		_powerWaits = false;
 		_attackSeen = false;
@@ -860,6 +873,7 @@ namespace FHPA
 
 	void InputHandler::Tick(float a_delta)
 	{
+		_sinceRaise += a_delta;
 		if (_blockKey == BlockKeyState::kAway || _powerWaits) {
 			GuardTick(a_delta);
 		}
@@ -932,7 +946,7 @@ namespace FHPA
 
 		const auto stance = GetStance(player);
 		if (stance == Stance::kPassthrough) {
-			HandleBlockKey(*a_event);
+			HandleBlockKey(*a_event, player);
 			return RE::BSEventNotifyControl::kContinue;  // bows / spells: vanilla
 		}
 		const auto off = GetOffHand(player);
@@ -962,7 +976,12 @@ namespace FHPA
 				if (btn->GetDevice() == RE::INPUT_DEVICE::kGamepad) {
 					continue;
 				}
-				HandleRMB(btn, player, stance, off, held.lmb, held.modifier, held.blockKey);
+				// With a block key the modifier has one use left: that key does not
+				// cast, so modifier + RMB still does.
+				const bool modifier = held.modifier &&
+				                      (g_config.blockKey == kNoKey ||
+				                       (off == OffHand::kMagic && !held.blockKey));
+				HandleRMB(btn, player, stance, off, held.lmb, modifier, held.blockKey);
 				continue;
 			}
 
@@ -977,15 +996,17 @@ namespace FHPA
 		}
 		// After the buttons: a power attack thrown in this very batch has to hold
 		// the key back from it.
-		HandleBlockKey(*a_event);
+		HandleBlockKey(*a_event, player);
 		return RE::BSEventNotifyControl::kContinue;
 	}
 
-	void InputHandler::HandleBlockKey(RE::InputEvent* a_chain)
+	void InputHandler::HandleBlockKey(RE::InputEvent* a_chain, RE::Actor* a_player)
 	{
 		if (g_config.blockKey == kNoKey || !InGameplayContext()) {
+			LowerGuard();
 			return;
 		}
+		bool pressed = false;
 		for (auto* e = a_chain; e; e = e->next) {
 			auto* btn = e->AsButtonEvent();
 			if (!btn || !IsKey(btn, g_config.blockKey)) {
@@ -994,6 +1015,20 @@ namespace FHPA
 			if (btn->IsDown() || btn->IsUp()) {
 				_blockKey = BlockKeyState::kThrough;
 				SKSE::log::debug("block key {}", btn->IsDown() ? "down" : "up");
+			}
+			if (btn->IsDown() || (btn->IsPressed() && _keyOwner == KeyOwner::kNobody)) {
+				_keyOwner = NeedsOwnGuard(a_player) ? KeyOwner::kUs : KeyOwner::kGame;
+			}
+			if (_keyOwner == KeyOwner::kUs) {
+				pressed = btn->IsPressed();
+				if (btn->IsDown() && !a_player->AsActorState()->IsWeaponDrawn()) {
+					a_player->DrawWeaponMagicHands(true);  // as the game's own control does
+				}
+				btn->SetUserEvent("");
+				continue;
+			}
+			if (btn->IsUp()) {
+				_keyOwner = KeyOwner::kNobody;
 			}
 			switch (_blockKey) {
 			case BlockKeyState::kThrough:
@@ -1012,6 +1047,72 @@ namespace FHPA
 			}
 			btn->SetUserEvent(kLeftAttack);
 		}
+
+		if (_keyOwner != KeyOwner::kUs) {
+			return;
+		}
+		// Not in this batch means not down (see HeldInputs), so a release that
+		// never came cannot leave the guard up.
+		if (!pressed) {
+			LowerGuard();
+			_keyOwner = KeyOwner::kNobody;
+			return;
+		}
+		if (_blockKey == BlockKeyState::kPressAgain) {
+			_blockKey = BlockKeyState::kThrough;
+		}
+		if (_blockKey == BlockKeyState::kThrough) {
+			RaiseGuard(a_player);
+		} else {
+			LowerGuard();
+			_blockKey = BlockKeyState::kAway;
+		}
+	}
+
+	// Called for as long as the key is down, so the guard also comes back after
+	// whatever ended it (a stagger, an attack), as it does in the game.
+	void InputHandler::RaiseGuard(RE::Actor* a_player)
+	{
+		// The graph needs a moment to answer, and may refuse for a while.
+		constexpr float kAskAgainSecs = 0.1F;
+		static const RE::BSFixedString kBlockStart{ "blockStart" };
+
+		auto* state = a_player->AsActorState();
+		if (state->GetWeaponState() != RE::WEAPON_STATE::kDrawn) {
+			LowerGuard();
+			return;
+		}
+		if (_guardRaised && (a_player->IsBlocking() || _sinceRaise < kAskAgainSecs)) {
+			return;
+		}
+		// The left hand finishes its spell first.
+		const auto* caster = a_player->GetMagicCaster(RE::MagicSystem::CastingSource::kLeftHand);
+		if (caster && caster->state.get() != RE::MagicCaster::State::kNone) {
+			return;
+		}
+		state->actorState2.wantBlocking = 1;
+		const bool ok = a_player->NotifyAnimationGraph(kBlockStart);
+		if (!_guardRaised) {
+			SKSE::log::debug("guard up (accepted={})", ok);
+		}
+		_guardRaised = true;
+		_sinceRaise = 0.0F;
+	}
+
+	void InputHandler::LowerGuard()
+	{
+		if (!_guardRaised) {
+			return;
+		}
+		_guardRaised = false;
+		static const RE::BSFixedString kBlockStop{ "blockStop" };
+		auto* player = RE::PlayerCharacter::GetSingleton();
+		if (!player || !player->Is3DLoaded()) {
+			return;
+		}
+		player->AsActorState()->actorState2.wantBlocking = 0;
+		const bool ok = player->NotifyAnimationGraph(kBlockStop);
+		SKSE::log::debug("guard down (accepted={})", ok);
 	}
 
 	void InputHandler::GuardTick(float a_delta)

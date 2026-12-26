@@ -122,8 +122,8 @@ namespace FHPA::Menu
 			}
 			if (g_api.IsItemHovered(0)) {
 				g_api.SetTooltip("%s",
-					"One key that blocks by itself (or casts the left hand)\n"
-					"Right click is then always the power attack");
+					"One key that blocks, also with a spell or a weapon in the left hand\n"
+					"Modifier + right click then only casts the left-hand spell");
 			}
 			g_api.SameLine(0.0F, -1.0F);
 			if (key == kNoKey) {
