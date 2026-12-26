@@ -41,18 +41,26 @@ namespace FHPA::Menu
 
 		// Drawn on the render thread: the change is applied, and the file
 		// written, on the main thread, where the input is handled.
-		void Render()
+		void Toggle(const Switch& a_switch, const char* a_label, const char* a_help)
 		{
-			bool on = SprintNeedsPerk();
-			if (g_api.Checkbox("Sprinting power attack needs the perk", &on)) {
-				SKSE::GetTaskInterface()->AddTask([on] { SetSprintNeedsPerk(on); });
+			bool on = Get(a_switch);
+			if (g_api.Checkbox(a_label, &on)) {
+				SKSE::GetTaskInterface()->AddTask([&a_switch, on] { Set(a_switch, on); });
 			}
 			if (g_api.IsItemHovered(0)) {
-				g_api.SetTooltip("%s",
-					"On: as in vanilla, Critical Charge or Great Critical Charge. Without it, a normal power attack\n"
-					"Off: no perk needed\n"
-					"Unarmed and BFCO never need the perk");
+				g_api.SetTooltip("%s", a_help);
 			}
+		}
+
+		void Render()
+		{
+			Toggle(kFirstPerson, "Use in first person",
+				"On: right click is the power attack in first person too\n"
+				"Off: in first person right click is vanilla (block or left hand)");
+			Toggle(kSprintNeedsPerk, "Sprinting power attack needs the perk",
+				"On: as in vanilla, Critical Charge or Great Critical Charge. Without it, a normal power attack\n"
+				"Off: no perk needed\n"
+				"Unarmed and BFCO never need the perk");
 		}
 	}
 

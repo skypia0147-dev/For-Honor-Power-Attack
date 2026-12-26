@@ -44,12 +44,13 @@ SE 1.5.x / AE 1.6.x 모두 동작합니다.
 | 설정 | 기본값 | |
 |---|---|---|
 | `bEnabled` | `true` | 제거하지 않고 리맵을 끕니다 |
+| `bFirstPerson` | `true` | `false`: 1인칭에서는 우클릭이 바닐라 그대로 (방어 또는 왼손) |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + 우클릭이 방향 파워어택 |
 | `bSprintPowerAttackNeedsPerk` | `true` | `false`: 특전 없이도 질주 파워어택 (맨손과 BFCO는 항상 특전 불필요) |
 | `iBlockModifier` | *(비어 있음)* | `Run` 대신 원하는 키를 방어 조합키로 사용 |
 | `bDebugLog` | `false` | 진단용 |
 
-SKSE Menu Framework(선택)가 있으면 `bSprintPowerAttackNeedsPerk`를 게임 안에서도 바꿀 수
+SKSE Menu Framework(선택)가 있으면 `bFirstPerson`과 `bSprintPowerAttackNeedsPerk`를 게임 안에서도 바꿀 수
 있습니다(For Honor Power Attack > Settings). 바로 적용되고 INI에 저장됩니다.
 
 ### 방어 조합키 바꾸기

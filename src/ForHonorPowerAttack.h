@@ -107,6 +107,10 @@ namespace FHPA
 	{
 		bool enabled{ true };
 
+		// Does the scheme hold in first person too? Off: RMB there is the game's
+		// own (block / left hand), and third person keeps the remap.
+		bool firstPerson{ true };
+
 		// Should the movement keys steer the power attack (WASD+RMB -> the four
 		// directional swings) or should RMB always throw the in-place one?
 		// Purely a matter of taste -- both are correct -- so it is a switch
@@ -248,10 +252,20 @@ namespace FHPA
 	//         weapon type instead, ignoring a_power entirely.
 	bool ForceSpecialAttack(RE::Actor* a_player, Stance a_stance, bool a_power);
 
-	// The one setting the menu page changes (Menu.cpp). Setting it writes the
-	// INI too. Main thread.
-	[[nodiscard]] bool SprintNeedsPerk();
-	void               SetSprintNeedsPerk(bool a_needed);
+	// A switch the menu page shows (Menu.cpp), under its INI section and key.
+	struct Switch
+	{
+		bool Config::*value;
+		const char*   section;
+		const char*   key;
+	};
+	inline constexpr Switch kFirstPerson{ &Config::firstPerson, "General", "bFirstPerson" };
+	inline constexpr Switch kSprintNeedsPerk{ &Config::sprintNeedsPerk, "Controls",
+		"bSprintPowerAttackNeedsPerk" };
+
+	[[nodiscard]] bool Get(const Switch& a_switch);
+	// Writes the INI too. Main thread.
+	void Set(const Switch& a_switch, bool a_on);
 
 	// SKSE entry point (kDataLoaded).
 	void OnDataLoaded();

@@ -296,6 +296,12 @@ namespace FHPA
 			return vec.x > 0.0F ? "attackPowerStartRight" : "attackPowerStartLeft";
 		}
 
+		[[nodiscard]] bool InFirstPerson()
+		{
+			const auto* camera = RE::PlayerCamera::GetSingleton();
+			return camera && camera->IsInFirstPerson();
+		}
+
 		// The sprinting power attack the game itself would start now, or nullptr
 		// when it would start none (no Critical Charge / Great Critical Charge).
 		//
@@ -450,8 +456,9 @@ namespace FHPA
 		cfg.enabled = ini.GetBoolValue("General", "bEnabled", cfg.enabled);
 		cfg.directionalPowerAttack = ini.GetBoolValue(
 			"Controls", "bDirectionalPowerAttack", cfg.directionalPowerAttack);
-		cfg.sprintNeedsPerk = ini.GetBoolValue(
-			"Controls", "bSprintPowerAttackNeedsPerk", cfg.sprintNeedsPerk);
+		for (const auto& sw : { kFirstPerson, kSprintNeedsPerk }) {
+			cfg.*sw.value = ini.GetBoolValue(sw.section, sw.key, cfg.*sw.value);
+		}
 		// Empty (or absent) means "follow the Run control", which is what the
 		// mod has always done -- so an untouched INI changes nothing. -1 is the
 		// sentinel for that because 0 is a real scancode.
@@ -470,11 +477,11 @@ namespace FHPA
 		return cfg;
 	}
 
-	bool SprintNeedsPerk() { return g_config.sprintNeedsPerk; }
+	bool Get(const Switch& a_switch) { return g_config.*a_switch.value; }
 
-	void SetSprintNeedsPerk(bool a_needed)
+	void Set(const Switch& a_switch, bool a_on)
 	{
-		g_config.sprintNeedsPerk = a_needed;
+		g_config.*a_switch.value = a_on;
 
 		// Only this key is written. The file's comments and its other lines stay
 		// as the player left them.
@@ -485,7 +492,7 @@ namespace FHPA
 			SKSE::log::error("ForHonorPowerAttack.ini could not be read: not saved");
 			return;
 		}
-		ini.SetValue("Controls", "bSprintPowerAttackNeedsPerk", a_needed ? "true" : "false");
+		ini.SetValue(a_switch.section, a_switch.key, a_on ? "true" : "false");
 		std::string text;
 		if (ini.Save(text) < 0) {
 			SKSE::log::error("ForHonorPowerAttack.ini could not be written: not saved");
@@ -495,7 +502,7 @@ namespace FHPA
 		file << text;
 		file.close();
 		if (file) {
-			SKSE::log::info("sprintNeedsPerk={} saved to ForHonorPowerAttack.ini", a_needed);
+			SKSE::log::info("{}={} saved to ForHonorPowerAttack.ini", a_switch.key, a_on);
 		} else {
 			SKSE::log::error("ForHonorPowerAttack.ini could not be written");
 		}
@@ -551,7 +558,15 @@ namespace FHPA
 		const char* const sprint =
 			!midair && a_player->AsActorState()->IsSprinting() ? SprintPowerEvent(a_player)
 			                                                   : nullptr;
+		// First person is the vanilla graph: MCO patches the third-person one
+		// only (BFCO brings its own for both). There the in-place event asks for
+		// a weapon in the right hand, and fists have one of their own, sprinting
+		// or not.
+		const bool vanillaGraph = g_framework != Framework::kBFCO && InFirstPerson();
+		const bool vanillaFists =
+			vanillaGraph && !midair && GetStance(a_player) == Stance::kUnarmed;
 		const char* const ev = midair                            ? "attackPowerStart_2HMSprint"
+		                       : vanillaFists                    ? "attackPowerStartForwardH2HRightHand"
 		                       : sprint                          ? sprint
 		                       : g_config.directionalPowerAttack ? DirectionalPowerEvent()
 		                                                         : "attackPowerStartInPlace";
@@ -594,6 +609,14 @@ namespace FHPA
 		// a second event at an ACCEPTED one means fighting the animation it
 		// already started -- that is what broke the MCO special. After a
 		// rejection there is nothing to fight.
+		// The vanilla graph promotes a sprinting power attack from the sprinting
+		// attack and from nothing else (MCO adds the direct way in). Sent alone it
+		// even comes back accepted, and nothing plays (measured), so the attack is
+		// opened first rather than on a rejection.
+		if (vanillaGraph && sprint && ev == sprint) {
+			const bool opened = a_player->NotifyAnimationGraph("attackStartSprint");
+			SKSE::log::debug("first person: attackStartSprint (accepted={})", opened);
+		}
 		// Hand the engine a power attackData BEFORE the event, so its own stamina
 		// charge has something to bill against when the animation plays.
 		SetPowerAttackData(a_player, ev);
@@ -876,7 +899,9 @@ namespace FHPA
 			// rest of the press follows that decision so a forwarded press always
 			// keeps its release.
 			const bool leftAttacks = LeftHandAttacks(a_player);
+			const bool viewOff = !g_config.firstPerson && InFirstPerson();
 			_rmbPassedThrough = leftAttacks ||             // mounted / beast form
+			                    viewOff ||                 // bFirstPerson=false
 			                    a_modHeld ||               // mod+RMB: block/cast
 			                    (canSpecial && a_lmbHeld);  // LMB down: special
 
@@ -921,10 +946,10 @@ namespace FHPA
 			// dev    0=keyboard 1=mouse 2=gamepad
 			SKSE::log::debug(
 				"RMB: dev={} stance={} off={} canSpecial={} mod={} lmbHeld={} "
-				"leftAttacks={} -> {}",
+				"leftAttacks={} viewOff={} -> {}",
 				static_cast<int>(a_btn->GetDevice()), static_cast<int>(a_stance),
 				static_cast<int>(a_off), canSpecial, a_modHeld, a_lmbHeld,
-				leftAttacks,
+				leftAttacks, viewOff,
 				_rmbPassedThrough ? "passthrough"
 				                  : (a_lmbHeld ? "forcedSpecial" : "powerAttack"));
 		}
@@ -1043,9 +1068,10 @@ namespace FHPA
 
 		// The framework is resolved later, off the live graph -- see
 		// EnsureFramework. Nothing here can see it yet.
-		SKSE::log::info("directional={} sprintNeedsPerk={} debugLog={} bfcoJumpAttack={}",
-			g_config.directionalPowerAttack, g_config.sprintNeedsPerk, g_config.debugLog,
-			g_bfcoJumpAttack);
+		SKSE::log::info(
+			"firstPerson={} directional={} sprintNeedsPerk={} debugLog={} bfcoJumpAttack={}",
+			g_config.firstPerson, g_config.directionalPowerAttack, g_config.sprintNeedsPerk,
+			g_config.debugLog, g_bfcoJumpAttack);
 		Menu::Register();
 	}
 }

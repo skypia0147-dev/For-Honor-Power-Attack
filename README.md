@@ -45,13 +45,14 @@ Install with a mod manager. That is all.
 | Setting | Default | |
 |---|---|---|
 | `bEnabled` | `true` | Turn the remap off without uninstalling |
+| `bFirstPerson` | `true` | `false`: right click is vanilla in first person (block or left hand) |
 | `bDirectionalPowerAttack` | `false` | `true`: WASD + RMB gives directional power attacks |
 | `bSprintPowerAttackNeedsPerk` | `true` | `false`: no perk needed for the sprinting power attack (unarmed and BFCO never need it) |
 | `iBlockModifier` | *(empty)* | Use your own key as the block modifier instead of `Run` |
 | `bDebugLog` | `false` | Diagnostics only |
 
-With SKSE Menu Framework (optional), `bSprintPowerAttackNeedsPerk` can also be changed in game, under
-For Honor Power Attack > Settings. It applies at once and is saved to the INI.
+With SKSE Menu Framework (optional), `bFirstPerson` and `bSprintPowerAttackNeedsPerk` can also be changed in
+game, under For Honor Power Attack > Settings. They apply at once and are saved to the INI.
 
 ### Changing the block modifier
 
