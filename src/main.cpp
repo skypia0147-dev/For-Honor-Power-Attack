@@ -65,7 +65,7 @@ namespace
 }
 
 SKSEPluginInfo(
-	.Version = { 2, 1, 2, 0 },
+	.Version = { FHPA_VERSION_MAJOR, FHPA_VERSION_MINOR, FHPA_VERSION_PATCH, 0 },
 	.Name = "ForHonorPowerAttack",
 	.Author = "Smooth",
 	.RuntimeCompatibility = SKSE::VersionIndependence::AddressLibrary)

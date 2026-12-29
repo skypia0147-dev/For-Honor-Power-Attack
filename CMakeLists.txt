@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 set(VCPKG_TARGET_TRIPLET "x64-windows-static" CACHE STRING "" FORCE)
-project(ForHonorPowerAttack VERSION 2.1.2)
+project(ForHonorPowerAttack VERSION 2.1.3)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,6 +36,11 @@ add_library(${PROJECT_NAME} MODULE
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE src/PCH.h)
 target_link_libraries(${PROJECT_NAME} PRIVATE CommonLibSSE::CommonLibSSE)
+# The plugin version is the project version above, written once.
+target_compile_definitions(${PROJECT_NAME} PRIVATE
+    FHPA_VERSION_MAJOR=${PROJECT_VERSION_MAJOR}
+    FHPA_VERSION_MINOR=${PROJECT_VERSION_MINOR}
+    FHPA_VERSION_PATCH=${PROJECT_VERSION_PATCH})
 target_include_directories(${PROJECT_NAME} PRIVATE ${SIMPLEINI_INCLUDE_DIRS})
 
 set_target_properties(${PROJECT_NAME} PROPERTIES OUTPUT_NAME "ForHonorPowerAttack" PREFIX "" SUFFIX ".dll")

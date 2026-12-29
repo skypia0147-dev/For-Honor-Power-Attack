@@ -99,6 +99,7 @@ SKSE Menu Framework(선택)가 있으면 `bFirstPerson`, `bSprintPowerAttackNeed
 
 그 외:
 
+- **최소 스태미나**: 다른 모드가 게임의 파워어택 레코드에 스태미나 조건을 걸어 두면 그대로 지킵니다. 스태미나가 그보다 낮으면 파워어택이 나가지 않습니다.
 - **BFCO MCM**: `Enable BlockKey to PowerAttack`을 꺼주세요. 같은 버튼, 같은 문제입니다. `Enable JumpingAttack` 설정은 그대로 따릅니다.
 - 횃불 배쉬와 쌍수 왼손 공격은 의도적으로 사용하지 않습니다.
 

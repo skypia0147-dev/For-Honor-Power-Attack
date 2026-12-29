@@ -104,6 +104,7 @@ all. Pick one:
 
 Also:
 
+- **Minimum stamina**: when a mod puts a stamina condition on the game's power attack records, this mod keeps to it. Below that stamina no power attack is sent.
 - **BFCO MCM**: turn `Enable BlockKey to PowerAttack` off — same button, same problem. The `Enable JumpingAttack` toggle is respected.
 - Torch bash and the dual-wield left-hand attack are dropped by design.
 

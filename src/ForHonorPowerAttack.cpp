@@ -133,6 +133,101 @@ namespace FHPA
 				RE::ActorValue::kStamina);
 		}
 
+		// The stamina a mod asks for before a power attack. Mods put it where the
+		// game chooses the attack: a stamina condition on the idle record that
+		// sends the event, or on that record's parents (Combat Stamina
+		// Requirements does). We send the event ourselves and so walked past it.
+		//
+		// Only those conditions are read, not the whole record: the rest of them
+		// say which button, which direction and which weapon the game would take
+		// it with, and answering those differently is what this mod is for.
+		[[nodiscard]] bool IsStaminaCheck(const RE::TESConditionItem& a_item)
+		{
+			using Function = RE::FUNCTION_DATA::FunctionID;
+			switch (a_item.data.functionData.function.get()) {
+			case Function::kGetActorValue:
+			case Function::kGetActorValuePercent:
+			case Function::kGetBaseActorValue:
+			case Function::kGetPermanentActorValue:
+				break;
+			default:
+				return false;
+			}
+			// The value's number, kept in the pointer-sized parameter.
+			return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(
+					   a_item.data.functionData.params[0])) ==
+			       static_cast<std::uint32_t>(RE::ActorValue::kStamina);
+		}
+
+		// Conditions joined by OR stand or fall together, so a group counts as one
+		// check as soon as one of its members reads stamina.
+		[[nodiscard]] bool StaminaChecksHold(const RE::TESIdleForm* a_record, RE::Actor* a_actor)
+		{
+			RE::ConditionCheckParams params(a_actor, nullptr);
+			for (; a_record; a_record = a_record->parentIdle) {
+				bool asks = false;
+				bool holds = false;
+				for (const auto* item = a_record->conditions.head; item; item = item->next) {
+					asks = asks || IsStaminaCheck(*item);
+					holds = holds || item->IsTrue(params);
+					if (item->data.flags.isOR && item->next) {
+						continue;
+					}
+					if (asks && !holds) {
+						return false;
+					}
+					asks = holds = false;
+				}
+			}
+			return true;
+		}
+
+		// The game's own records for the event we are about to send. A mod may
+		// have several of them for one event (BFCO): any one that would let the
+		// attack through is enough. No record at all asks for nothing.
+		[[nodiscard]] bool GameAllowsStamina(RE::Actor* a_actor, const char* a_event, bool a_fists)
+		{
+			constexpr RE::FormID kFistPower = 0x000E3F3D;  // H2HRightHandPowerAttack
+			// PowerAttack, DualPowerAttackRoot, DualAttackRoot: the event is on a child.
+			constexpr std::array<RE::FormID, 3> kParents{ 0x000E8456, 0x0002E2F8, 0x00050CA5 };
+			// The sprinting ones: one-handed, battleaxe and warhammer, greatsword.
+			constexpr std::array<RE::FormID, 3> kSprint{ 0x000EC3CC, 0x000EC3CE, 0x000EC3CF };
+
+			bool found = false;
+			const auto passes = [&](const RE::TESIdleForm* a_record) {
+				found = true;
+				return StaminaChecksHold(a_record, a_actor);
+			};
+			for (const auto id : kSprint) {
+				const auto* record = RE::TESForm::LookupByID<RE::TESIdleForm>(id);
+				if (record && record->animEventName == a_event && passes(record)) {
+					return true;
+				}
+			}
+			for (const auto id : kParents) {
+				const auto* parent = RE::TESForm::LookupByID<RE::TESIdleForm>(id);
+				if (!parent || !parent->childIdles) {
+					continue;
+				}
+				// PowerAttack is for a weapon. Fists have a record of their own.
+				if (a_fists && id == kParents[0]) {
+					continue;
+				}
+				for (const auto* form : *parent->childIdles) {
+					const auto* child = form ? form->As<RE::TESIdleForm>() : nullptr;
+					if (child && child->animEventName == a_event && passes(child)) {
+						return true;
+					}
+				}
+			}
+			if (a_fists && !found) {
+				if (const auto* record = RE::TESForm::LookupByID<RE::TESIdleForm>(kFistPower)) {
+					return passes(record);
+				}
+			}
+			return !found;
+		}
+
 		// Can the player afford a power attack right now? Gate on having any
 		// stamina at all, not on the full cost.
 		//
@@ -665,6 +760,11 @@ namespace FHPA
 		                       : g_config.directionalPowerAttack ? DirectionalPowerEvent()
 		                                                         : "attackPowerStartInPlace";
 
+		if (!GameAllowsStamina(a_player, ev, GetStance(a_player) == Stance::kUnarmed)) {
+			SKSE::log::debug("power attack -> none ({}: below the stamina the game's record asks for)", ev);
+			return false;
+		}
+
 		if (midair) {
 			// The jump attack is BFCO's, and so is the switch that turns it off.
 			// Nothing else in the graph would stop us here: we drive the clips
@@ -809,6 +909,10 @@ namespace FHPA
 			break;
 		}
 		if (!ev) {
+			return false;
+		}
+		if (!GameAllowsStamina(a_player, ev, false)) {
+			SKSE::log::debug("forced special -> none ({}: below the stamina the game's record asks for)", ev);
 			return false;
 		}
 
